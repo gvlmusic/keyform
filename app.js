@@ -57,7 +57,7 @@ function stop(){if(!A.on)return;A.on=false;if(st.mode==='hum')finish();kill();ui
 
 /* ---------- synth: previews, drone, playback ---------- */
 var master=null,voices=[],drone=null;
-function out(){audio();if(!master){master=ctx.createGain();master.gain.value=1;var c=ctx.createDynamicsCompressor();c.threshold.value=-9;c.knee.value=6;c.ratio.value=12;c.attack.value=.002;c.release.value=.12;master.connect(c);c.connect(ctx.destination);}if(!A.on&&!A.busy)session('playback');return master;}
+function out(){audio();if(!master){master=ctx.createGain();master.gain.value=1;var c=ctx.createDynamicsCompressor();c.threshold.value=-9;c.knee.value=6;c.ratio.value=12;c.attack.value=.002;c.release.value=.12;master.connect(c);c.connect(ctx.destination);master.end=c;}if(!A.on&&!A.busy)session('playback');return master;}
 // iOS keeps the quiet "call" loudness after the mic was used, unless told that we are playing now
 function session(t){try{if(navigator.audioSession&&navigator.audioSession.type!==t)navigator.audioSession.type=t;}catch(e){}}
 function voice(c,dst,m,t,d,v){
@@ -360,7 +360,7 @@ function libPanel(){
   $('libL').innerHTML=lib.map(function(o){var op=o.id===libOpen,hum=o.t==='hum',on=pl&&pl.id===o.id;
     return'<div class="idea'+(op?' op':'')+'" data-id="'+o.id+'"><div class="top"><button class="head" data-a="toggle" aria-expanded="'+op+'">'+thumb(o)+'<span><b>'+esc(o.name)+'</b><small>'+meta(o)+'</small></span></button>'+
       (hum?'<button class="cell pb'+(on?' live':'')+'" data-a="play">'+(on?'Stop':'Play')+'</button>':'')+'</div>'+
-      (op?'<div class="acts">'+(hum?[['open','Edit'],['copy','Copy'],['share','Share'],['name','Rename'],['del','Delete']]:[['sing','Sing in this key'],['name','Rename'],['del','Delete']]).map(function(q){return'<button class="cell" data-a="'+q[0]+'">'+q[1]+'</button>';}).join('')+'</div>':'')+'</div>';}).join('');
+      (op?'<div class="acts">'+(hum?[['open','Edit'],['copy','Copy'],['share','Share'],['card','Video'],['name','Rename'],['del','Delete']]:[['sing','Sing in this key'],['card','Video'],['name','Rename'],['del','Delete']]).map(function(q){return'<button class="cell" data-a="'+q[0]+'">'+q[1]+'</button>';}).join('')+'</div>':'')+'</div>';}).join('');
 }
 function openIdea(o){
   stopSound();A.err='';IK.forEach(function(k){st[k]=o[k];});take=o.take;contour=openC(o.cv);st.cur=o.id;humKey=null;undo=[];sel=-1;st.mode='hum';save();ui();scrollTo(0,0);
@@ -380,6 +380,7 @@ $('libL').onclick=function(e){
   else if(a==='open'){openIdea(o);return;}
   else if(a==='copy'){var c=copyIdea(o);libSave();libOpen=c.id;toast('Copied. Edit the copy, the original stays');}
   else if(a==='share'){share(o);return;}
+  else if(a==='card'){card(o);return;}
   else if(a==='del'){dropIdea(o);return;}
   else if(a==='sing'){fixKey={pc:o.root,scale:o.scale,from:o.name};st.root=o.root;st.scale=o.scale;st.snap=1;take=null;st.cur=null;contour=[];humKey=fixKey;st.mode='hum';save();}
   else if(a==='name'){
@@ -410,6 +411,7 @@ function loop(now){
     ui();
   }
   lv+=((A.on?Math.min(1,Math.sqrt(A.level)*2.6):0)-lv)*.2;
+  if(cd){cardTick();return;}
   if(st.mode==='lib')return;
   if(shown!==st.mode){sw-=.09;if(sw<=0){shown=st.mode;sw=0;}}else if(sw<1)sw=Math.min(1,sw+.05);
   var e=sw*sw*(3-2*sw),t=now/1000;
@@ -456,6 +458,54 @@ $('sLink').onclick=function(){if(!web())return;$('dlg').close();var u=link();fun
   if(navigator.share)navigator.share({title:'Keyform melody',url:u}).catch(function(e){if(e.name!=='AbortError')cp();});else cp();};
 $('sX').onclick=function(){$('dlg').close();};
 
+/* ---------- video card ---------- */
+var cd=null,cf={tall:1,form:'track'};
+function card(o){
+  stopSound();var key=o.t==='key',P,a,len,b;
+  if(key){ // a saved track key has no melody: let its own chord and an arp speak
+    b=110;a=ARR.build({notes:[{s:0,e:240/b*3.9,m:48+o.root,v:90}],bpm:b,root:o.root,scale:o.scale,ch:4,stab:0,bass:0,arp:2,sc:0,sb:0,sa:0});P=[['chords',a.t.chords],['arp',a.t.arp]];len=a.len;
+  }else{P=parts(o);a=arr(o);len=a.len;if(!P[0][1].length)return;P[0][1].forEach(function(n){len=Math.max(len,n.e);});}
+  var i=o===st?idea(st.cur):o,mn=/minor|dorian|phrygian/.test(o.scale);
+  cd={P:P,bpm:o.bpm||b,t0:performance.now()+400,s:{name:i?i.name:'Keyform',root:o.root,modeName:MN[o.scale],scale:D.SCALES[o.scale].map(function(d){return mod(o.root+d);}),bpm:key?0:o.bpm,code:D.camelot(o.root,mn),parts:P,chords:key?[]:a.ch,len:len}};
+  cardUi();$('cardD').showModal();
+}
+function cardUi(){
+  cd.s.tall=cf.tall;var c=$('cardC');if(!cd.rec){c.width=1080;c.height=cf.tall?1920:1350;}c.style.aspectRatio=cf.tall?'9/16':'4/5';
+  document.querySelectorAll('#cSize button').forEach(function(b){b.classList.toggle('on',+b.dataset.v===cf.tall);b.disabled=!!cd.rec;});
+  document.querySelectorAll('#cForm button').forEach(function(b){b.classList.toggle('on',b.dataset.v===cf.form);b.disabled=!!cd.rec;});
+  $('cImg').disabled=!!cd.rec;txt('cGo',cd.rec?'Stop':cd.file?'Share video':'Record video');$('cSave').hidden=!cd.file;
+  txt('cT',cd.rec?'Recording, keep this screen open':cd.file?'Ready, '+(cd.file.size/1048576).toFixed(1)+' MB':'With sound, '+Math.round(cardLen())+' seconds');
+}
+// short loops repeat to fill at least 7 seconds, long ones are cut at 45
+function cardLen(){var l=cd.s.len;return Math.min(45,l*Math.max(1,Math.ceil(7/l)))+1;}
+function cardTick(){
+  var t=cd.rec?ctx.currentTime-cd.rec.t0:(performance.now()-cd.t0)/1000;
+  CARD.frame($('cardC').getContext('2d',{alpha:false}),3,cf.form,cd.s,t);
+  if(cd.rec){$('cP').style.transform='scaleX('+Math.max(0,Math.min(1,t/cd.rec.len))+')';if(t>=cd.rec.len)cardStop();}
+}
+function cardRec(){
+  var T=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1.42E028,mp4a.40.2','video/mp4;codecs=avc1.640028,opus','video/mp4','video/webm;codecs=vp9,opus','video/webm'].filter(function(m){return window.MediaRecorder&&MediaRecorder.isTypeSupported(m);})[0],c=$('cardC');
+  if(!T||!c.captureStream){toast('This browser cannot record video. Save the image instead');return;}
+  var d=out(),sd=ctx.createMediaStreamDestination(),bus=ctx.createGain(),n=cardLen(),t0=ctx.currentTime+.35,fx,k,s=cd.s;bus.connect(d);d.end.connect(sd);fx=echo(ctx,bus,cd.bpm);
+  for(k=0;k*s.len<n-1.01;k++)cd.P.forEach(function(p){p[1].forEach(function(x){var q=k*s.len+x.s;if(q<n-1)voices=voices.concat(tone(ctx,bus,fx,p[0],x,t0+q));});});
+  bus.gain.setValueAtTime(1,t0+n-1);bus.gain.linearRampToValueAtTime(0,t0+n-.05);
+  var vs=c.captureStream(30),mr=new MediaRecorder(new MediaStream(vs.getVideoTracks().concat(sd.stream.getAudioTracks())),{mimeType:T,videoBitsPerSecond:9e6,audioBitsPerSecond:192000}),ch=[],me=cd,job;
+  mr.ondataavailable=function(e){if(e.data.size)ch.push(e.data);};
+  mr.onstop=function(){
+    vs.getTracks().forEach(function(x){x.stop();});try{d.end.disconnect(sd);bus.disconnect();}catch(e){}
+    if(cd!==me)return;if(!job.bad&&ch.length){var mp=/mp4/.test(T);so=st;me.file=new File(ch,(me.s.name.replace(/[^\w\- ]+/g,'').trim().replace(/ +/g,'_')||'Keyform')+'_card.'+(mp?'mp4':'webm'),{type:mp?'video/mp4':'video/webm'});}
+    $('cP').style.transform='scaleX(0)';me.t0=performance.now();cardUi();};
+  job=cd.rec={mr:mr,t0:t0,len:n};cd.file=null;mr.start(1000);cardUi();
+}
+function cardStop(why){var j=cd.rec;if(!j)return;cd.rec=null;j.bad=!!why;voices.forEach(function(v){try{v.stop();}catch(e){}});voices=[];if(j.mr.state!=='inactive')j.mr.stop();if(why)toast(why);}
+$('cGo').onclick=function(){if(cd.rec)cardStop('Recording cancelled');else if(cd.file)sheet(cd.file);else cardRec();cd&&cardUi();};
+$('cSave').onclick=function(){dl(cd.file);};
+$('cImg').onclick=function(){var n=cd.s.name.replace(/[^\w\- ]+/g,'').trim().replace(/ +/g,'_')||'Keyform';$('cardC').toBlob(function(b){sheet(new File([b],n+'_card.png',{type:'image/png'}));},'image/png');};
+$('cSize').onclick=function(e){if(!e.target.dataset.v||cd.rec)return;cf.tall=+e.target.dataset.v;cd.file=null;cardUi();};
+$('cForm').onclick=function(e){if(!e.target.dataset.v||cd.rec)return;cf.form=e.target.dataset.v;cd.file=null;cardUi();};
+$('cX').onclick=function(){$('cardD').close();};$('cardD').onclose=function(){if(cd&&cd.rec)cardStop('Recording cancelled');cd=null;ui();};
+$('sCard').onclick=function(){$('dlg').close();card(so);};
+
 /* ---------- controls ---------- */
 $('go').onclick=function(){A.on?stop():start();};
 $('tabs').onclick=function(e){var m=e.target.dataset.m;if(!m||m===st.mode)return;A.on&&stop();stopSound();A.err='';st.mode=m;save();ui();};
@@ -488,13 +538,13 @@ $('del').onclick=del;
 function oct(d){if(!take||take.some(function(n){return n.m+d<12||n.m+d>115;}))return;mark();take.forEach(function(n){n.m+=d;});contour=contour.map(function(q){return[q[0],q[1]?q[1]+d:0];});save();ui();}
 $('octD').onclick=function(){oct(-12);};$('octU').onclick=function(){oct(12);};
 addEventListener('keydown',function(e){
-  if(/INPUT|SELECT/.test(e.target.tagName)||$('dlg').open)return;
+  if(/INPUT|SELECT/.test(e.target.tagName)||$('dlg').open||cd)return;
   if(st.mode==='lib')return;
   if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();rolling()?play():$('go').click();}
   else if((e.key==='Backspace'||e.key==='Delete')&&st.mode==='hum')del();
   else if((e.metaKey||e.ctrlKey)&&e.key==='z'&&st.mode==='hum'){e.preventDefault();$('undo').click();}
 });
-document.addEventListener('visibilitychange',function(){if(document.hidden){stop();if(!(pl&&pl.mid))stopSound();ui();}});
+document.addEventListener('visibilitychange',function(){if(document.hidden){if(cd&&cd.rec)cardStop('Recording stopped because the app was hidden. Try again');stop();if(!(pl&&pl.mid))stopSound();ui();}});
 function fromHash(){var m=location.hash.match(/^#m=([\w-]+)(?:&a=([\d.]+))?/);if(!m)return false;var t=D.unpack(m[1]);if(!t){toast('This link is damaged');return false;}
   A.on&&stop();st.mode='hum';st.bpm=t.bpm;st.grid=0;st.snap=0;contour=[];fixKey=null;setTake(t.notes,!!m[2]);
   if(m[2]){var q=m[2].split('.').map(Number),sc=Object.keys(MN)[q[8]];if(q.length===9&&sc&&q[7]<12){st.ch=Math.min(4,q[0]);st.stab=q[1]?1:0;st.bass=Math.min(3,q[2]);st.arp=Math.min(3,q[3]);st.sc=q[4];st.sb=q[5];st.sa=q[6];st.root=q[7];st.scale=sc;save();ui();}}history.replaceState(null,'',location.pathname+location.search);toast('Melody opened. Play it or save as MIDI');return true;}

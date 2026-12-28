@@ -119,6 +119,8 @@ var F={
     if(mode!=='hum')grid(S);
     (mode==='track'?drawTrack:mode==='note'?drawNote:drawHum)(S,t,sc);
   },
+  // draw a form into any other canvas area (the share card)
+  paint:function(c,w,h,mode,S,t){var a=g,b=W,d=H;g=c;W=w;H=h;spin+=.0055;if(mode!=='hum')grid(S);(mode==='track'?drawTrack:mode==='note'?drawNote:drawHum)(S,t,1);g=a;W=b;H=d;},
   dot:dot
 };
 root.Forms=F;
