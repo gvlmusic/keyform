@@ -20,7 +20,7 @@ function start(){
   var md=navigator.mediaDevices;
   if(!md||!md.getUserMedia){A.err='The microphone needs a secure page (https)';ui();return;}
   try{audio();}catch(e){A.err='Audio is not supported in this browser';ui();return;}
-  A.busy=true;if(st.mode==='track')pick=null;if(st.mode!=='hum')en.reset();ui();
+  A.busy=true;session('play-and-record');if(st.mode==='track')pick=null;if(st.mode!=='hum')en.reset();ui();
   var mode=st.mode;
   md.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}}).then(function(s){
     if(document.hidden||mode!==st.mode){s.getTracks().forEach(function(t){t.stop();});A.busy=false;ui();return;}
@@ -40,24 +40,26 @@ function start(){
 function kill(){
   if(A.stream)A.stream.getTracks().forEach(function(t){t.stop();});A.stream=null;
   [A.src,A.an,A.mute,A.rec].forEach(function(n){if(n)try{n.disconnect();}catch(e){}});A.src=A.rec=null;
-  clearTimeout(A.maxT);A.level=0;
+  clearTimeout(A.maxT);A.level=0;session('playback');
 }
 function stop(){if(!A.on)return;A.on=false;if(st.mode==='hum')finish();kill();ui();}
 
 /* ---------- synth: previews, drone, playback ---------- */
 var master=null,voices=[],drone=null;
-function out(){audio();if(!master){master=ctx.createGain();master.gain.value=.5;var c=ctx.createDynamicsCompressor();master.connect(c);c.connect(ctx.destination);}return master;}
+function out(){audio();if(!master){master=ctx.createGain();master.gain.value=1;var c=ctx.createDynamicsCompressor();c.threshold.value=-9;c.knee.value=6;c.ratio.value=12;c.attack.value=.002;c.release.value=.12;master.connect(c);c.connect(ctx.destination);}if(!A.on&&!A.busy)session('playback');return master;}
+// iOS keeps the quiet "call" loudness after the mic was used, unless told that we are playing now
+function session(t){try{if(navigator.audioSession&&navigator.audioSession.type!==t)navigator.audioSession.type=t;}catch(e){}}
 function voice(c,dst,m,t,d,v){
-  var o=c.createOscillator(),p=c.createOscillator(),f=c.createBiquadFilter(),a=c.createGain(),h=hz(m),g=.34*(v||90)/127;
-  o.type='triangle';p.type='sawtooth';p.detune.value=6;o.frequency.value=p.frequency.value=h;var pg=c.createGain();pg.gain.value=.28;
-  f.type='lowpass';f.frequency.setValueAtTime(Math.min(9000,h*7),t);f.frequency.exponentialRampToValueAtTime(Math.min(6000,h*2.5),t+Math.max(.1,d));
+  var o=c.createOscillator(),p=c.createOscillator(),f=c.createBiquadFilter(),a=c.createGain(),h=hz(m),g=.62*(.5+.5*(v||90)/127);
+  o.type='triangle';p.type='sawtooth';p.detune.value=6;o.frequency.value=p.frequency.value=h;var pg=c.createGain();pg.gain.value=.5;
+  f.type='lowpass';f.frequency.setValueAtTime(Math.max(2600,Math.min(9000,h*8)),t);f.frequency.exponentialRampToValueAtTime(Math.max(1400,Math.min(6000,h*4)),t+Math.max(.1,d));
   a.gain.setValueAtTime(0,t);a.gain.linearRampToValueAtTime(g,t+.008);a.gain.setTargetAtTime(g*.65,t+.02,.15);a.gain.setTargetAtTime(0,t+d,.035);
   o.connect(f);p.connect(pg);pg.connect(f);f.connect(a);a.connect(dst);o.start(t);p.start(t);o.stop(t+d+.3);p.stop(t+d+.3);return a.gain&&[o,p];
 }
-function ping(ms){if(A.on)stop();var o=out(),t=ctx.currentTime+.03;ms.forEach(function(m){voices=voices.concat(voice(ctx,o,m,t,.9,ms.length>1?70:95));});}
+function ping(ms){if(A.on)stop();var o=out(),t=ctx.currentTime+.03;ms.forEach(function(m){voices=voices.concat(voice(ctx,o,m,t,.9,ms.length>1?20:100));});}
 function droneOn(o){
   if(A.on)stop();var d=out(),t=ctx.currentTime,g=ctx.createGain(),f=ctx.createBiquadFilter(),n=[];f.type='lowpass';f.frequency.value=700;f.Q.value=1;
-  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.32,t+.8);f.connect(g);g.connect(d);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.6,t+.8);f.connect(g);g.connect(d);
   var b=36+o.pc+en.off;[[b,-5],[b,5],[b+7,0],[b+12,4],[b+12,-4]].forEach(function(q){var s=ctx.createOscillator();s.type='sawtooth';s.frequency.value=hz(q[0]);s.detune.value=q[1];var a=ctx.createGain();a.gain.value=.22;s.connect(a);a.connect(f);s.start();n.push(s);});
   var l=ctx.createOscillator(),lg=ctx.createGain();l.frequency.value=.09;lg.gain.value=320;l.connect(lg);lg.connect(f.frequency);l.start();n.push(l);
   drone={g:g,n:n};ui();
@@ -312,7 +314,8 @@ function wav(){
   return o.startRendering().then(function(b){
     var x=b.getChannelData(0),d=new DataView(new ArrayBuffer(44+x.length*2)),i;function S(p,s){for(var i=0;i<s.length;i++)d.setUint8(p+i,s.charCodeAt(i));}
     S(0,'RIFF');d.setUint32(4,36+x.length*2,true);S(8,'WAVEfmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,sr,true);d.setUint32(28,sr*2,true);d.setUint16(32,2,true);d.setUint16(34,16,true);S(36,'data');d.setUint32(40,x.length*2,true);
-    for(i=0;i<x.length;i++)d.setInt16(44+i*2,Math.max(-1,Math.min(1,x[i]*1.6))*32767,true);
+    var pk=.001,k;for(i=0;i<x.length;i++)pk=Math.max(pk,Math.abs(x[i]));k=.9/pk;
+    for(i=0;i<x.length;i++)d.setInt16(44+i*2,x[i]*k*32767,true);
     return new File([d],fname('wav'),{type:'audio/wav'});});
 }
 var wavF=null;
