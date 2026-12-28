@@ -29,7 +29,7 @@ button:disabled{opacity:.3;cursor:default}
 header{display:flex;align-items:center;justify-content:space-between;height:48px;padding:0 16px;border-bottom:1px solid var(--line)}
 h1{margin:0;font-size:19px;font-weight:600;letter-spacing:.02em}
 header span{font-size:13px;color:var(--dim)}
-nav{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid var(--line)}
+nav{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--line)}
 nav button{height:46px;font-weight:500;font-size:16px;color:var(--dim)}
 nav button+button{border-left:1px solid var(--line)}
 nav button.on{background:#fff;color:#000}
@@ -95,7 +95,19 @@ p{margin:0;font-size:14px;color:var(--dim);max-width:60ch}
 .sel select{height:44px;border:1px solid #4a4a4a;padding:0 10px;font-size:16px;background:#000}.sel select+select{margin-left:-1px}
 .sel select:disabled{opacity:.35}
 .wide{grid-column:1/-1}
-.tools{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tools{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.tools .cell{padding:0 4px}
+.lib .left{display:none}.f+.f{margin-top:12px}.set .f+.f{margin-top:0}.f>span{display:block;font-size:14px;color:var(--dim);margin-bottom:4px}
+.seg button{padding:0 2px;font-size:15px}
+#ideaN{margin:0 0 10px;font-size:19px;color:#fff;font-weight:600;overflow-wrap:anywhere}
+.idea{border-top:1px solid var(--line);padding:12px 16px}.idea:first-child{border-top:0}
+.idea .top{display:flex;gap:12px;align-items:center}.idea .head{flex:1;display:grid;grid-template-columns:84px 1fr;gap:14px;align-items:center;text-align:left}
+.idea svg{width:84px;height:46px;border:1px solid var(--line);display:block}.idea.op svg{border-color:#fff}
+.idea b{display:block;font-size:18px;font-weight:500;overflow-wrap:anywhere;line-height:1.2}.idea small{display:block;font-size:14px;color:var(--dim);line-height:1.3;margin-top:2px}
+.idea .pb{width:64px;padding:0}.idea input{flex:1;height:46px;border:1px solid var(--ac);padding:0 12px;font-size:18px;-webkit-user-select:text;user-select:text}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.toast button{margin-left:14px;text-decoration:underline;font-weight:600;padding:4px}
+.chn{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.chn label{font-size:14px;color:var(--dim)}.chn select,#midO{display:block;width:100%;height:44px;border:1px solid #4a4a4a;background:#000;color:#fff;padding:0 10px;font-size:16px}
+.file{position:relative;overflow:hidden;cursor:pointer}.file input{position:absolute;inset:0;opacity:0;font-size:60px;cursor:pointer}.file:focus-within{outline:2px solid var(--ac)}
 .share{background:#fff;color:#000;border-color:#fff}
 dialog{width:min(100% - 24px,440px);background:#000;color:#fff;border:1px solid #fff;padding:0;border-radius:0}
 dialog::backdrop{background:rgba(0,0,0,.75)}
@@ -110,6 +122,7 @@ dialog button:active{background:#fff;color:#000}
   .left{border-right:1px solid var(--line)}
   .stage{height:calc(100svh - 290px);min-height:360px}
   .panel>section:first-child{border-top:0}
+  .lib #p-lib{grid-column:1/-1}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -117,7 +130,7 @@ dialog button:active{background:#fff;color:#000}
 <body>
 <div class="app" id="app">
   <header><h1>Keyform</h1><span id="sub"></span></header>
-  <nav id="tabs"><button data-m="track">Track</button><button data-m="note">Note</button><button data-m="hum">Hum</button></nav>
+  <nav id="tabs"><button data-m="track">Track</button><button data-m="note">Note</button><button data-m="hum">Hum</button><button data-m="lib">Library</button></nav>
   <div class="left">
     <div class="stage" id="stage"><canvas id="cv" aria-label="Live form of the sound"></canvas><div class="st" id="st" role="status"></div><div class="prog" id="prog"></div></div>
     <div class="read">
@@ -130,7 +143,7 @@ dialog button:active{background:#fff;color:#000}
   <div class="panel" id="p-track">
     <section id="tEmpty"><p>Play the track near the mic for 10–20 seconds. Melodic parts work best, drum breaks add little.</p></section>
     <div id="tRes" hidden>
-      <section><h2>Most likely keys, tap one to use it</h2><div class="cands" id="tC"></div></section>
+      <section><h2>Most likely keys, tap one to use it</h2><div class="cands" id="tC"></div><button class="cell" id="keySave" style="width:100%;margin-top:14px">Save to Library</button></section>
       <section><h2 id="scT"></h2><div class="scale" id="scale"></div><div class="chords" id="chords"></div></section>
       <section><h2>Check by ear</h2><div class="row"><button class="cell" id="drone">Drone</button><p id="droneT" style="flex:1"></p></div></section>
       <section><h2>Mixes well with</h2><div class="mix" id="mix"></div></section>
@@ -144,9 +157,14 @@ dialog button:active{background:#fff;color:#000}
   </div>
 
   <div class="panel" id="p-hum" hidden>
-    <section id="takeS" hidden><div class="tools">
-      <button class="cell" id="play">Play</button><button class="cell" id="undo">Undo</button><button class="cell" id="del">Delete</button><button class="cell" id="octD">Oct −</button><button class="cell" id="octU">Oct +</button><button class="cell share" id="share">Share</button></div>
+    <section id="takeS" hidden><h2 id="ideaN"></h2><div class="tools">
+      <button class="cell" id="play">Play</button><button class="cell" id="loopB">Loop</button><button class="cell" id="undo">Undo</button><button class="cell" id="del">Delete</button><button class="cell" id="octD">Oct −</button><button class="cell" id="octU">Oct +</button><button class="cell" id="dup">Copy</button><button class="cell share" id="share">Share</button></div>
       <p style="margin-top:10px">Drag a note to move it, its right edge to change length. Double-tap an empty spot to add one.</p></section>
+    <section id="buildS" hidden><h2>Build around the melody. Tap the same style again for another version</h2>
+      <div class="f"><span>Chords</span><div class="seg" id="ch"><button data-v="0">Off</button><button data-v="1">Simple</button><button data-v="2">Deep</button><button data-v="3">Open</button><button data-v="4">Still</button></div></div>
+      <div class="f" id="stabF"><span>Play chords as</span><div class="seg" id="stab"><button data-v="0">Long pads</button><button data-v="1">Dub stabs</button></div></div>
+      <div class="f"><span>Bass</span><div class="seg" id="bass"><button data-v="0">Off</button><button data-v="1">Sub</button><button data-v="2">Offbeat</button><button data-v="3">Follow</button></div></div>
+      <div class="f"><span>Arp</span><div class="seg" id="arp"><button data-v="0">Off</button><button data-v="1">Run</button><button data-v="2">Dotted</button><button data-v="3">Broken</button></div></div></section>
     <section><div class="set">
       <div class="f"><span>Tempo, BPM</span><div class="bpm"><button data-d="-1" aria-label="Slower">−</button><input id="bpm" type="number" inputmode="decimal" min="40" max="240" aria-label="Tempo"><button data-d="1" aria-label="Faster">+</button></div></div>
       <div class="f"><span>Click while recording</span><div class="seg" id="click"><button data-v="0">Off</button><button data-v="1">On</button></div></div>
@@ -154,7 +172,20 @@ dialog button:active{background:#fff;color:#000}
       <div class="f"><span>Snap to key</span><div class="seg" id="snap"><button data-v="0">Off</button><button data-v="1">On</button></div></div>
       <div class="f wide"><span id="keyL">Key</span><div class="sel"><select id="kRoot" aria-label="Root note"></select><select id="kScale" aria-label="Scale"></select></div></div>
     </div></section>
+    <section id="midS" hidden><h2>Play into Ableton or hardware</h2>
+      <button class="cell" id="midC">Connect MIDI</button>
+      <p id="midNo">iPhone browsers cannot send MIDI. Open Keyform in Chrome on a Mac or Android with a USB cable, or use Share.</p>
+      <div id="midF" hidden><div class="f"><span>Play through</span><select id="midO" aria-label="MIDI output"></select></div>
+        <p id="midE" style="margin-top:8px">No MIDI outputs found. Connect the device by USB. For Ableton on a Mac, open Audio MIDI Setup and switch on the IAC Driver.</p>
+        <div class="f"><span>Send clock and start</span><div class="seg" id="clock"><button data-v="0">Off</button><button data-v="1">On</button></div></div>
+        <div class="f"><span>MIDI channels</span><div class="chn" id="chn"><label>Melody<select></select></label><label>Chords<select></select></label><label>Bass<select></select></label><label>Arp<select></select></label></div></div></div></section>
     <section id="humTip"><p>Sing one note at a time. “Ta-ta-ta” gives cleaner notes than one long “mmm”. Use headphones when the click is on.</p></section>
+  </div>
+
+  <div class="panel" id="p-lib" hidden>
+    <section id="libE"><p>Every melody you record in Hum is saved here. Keys can be saved from Track.</p></section>
+    <div id="libL"></div>
+    <section><p style="margin-bottom:10px">Ideas live in this browser only. Make a backup from time to time.</p><div class="row"><button class="cell" id="libB">Back up</button><label class="cell file">Restore<input type="file" id="libR" accept=".json,application/json"></label></div></section>
   </div>
 </div>
 <dialog id="dlg"><h2>Share melody</h2>
@@ -164,8 +195,9 @@ dialog button:active{background:#fff;color:#000}
   <button id="sWav">Audio, .wav<small>The melody played by a synth</small></button>
   <button id="sX">Close</button></dialog>
 <div class="toast" id="toast" role="status" hidden></div>
-<script src="dsp.js"></script>
-<script src="forms.js"></script>
-<script src="app.js"></script>
+<script src="dsp.js?v=3"></script>
+<script src="arrange.js?v=3"></script>
+<script src="forms.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
